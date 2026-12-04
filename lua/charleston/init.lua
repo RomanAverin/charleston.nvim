@@ -12,6 +12,15 @@ M.defaults_opts = {
   palette_overrides = {},
 }
 
+local function cache_hash(opts)
+  return tostring(require("charleston.lib.hashing").hash({
+    version = M.version,
+    -- Invalidate compiled highlights independently of the release version.
+    highlight_revision = 1,
+    opts = opts,
+  }))
+end
+
 function M.setup(custom_opts)
   M.opts = vim.tbl_deep_extend("keep", custom_opts or {}, M.defaults_opts)
 
@@ -64,10 +73,7 @@ function M.load()
   end
 
   -- Generate hash for cache invalidation
-  local hash = require("charleston.lib.hashing").hash({
-    version = M.version,
-    opts = M.opts,
-  })
+  local hash = cache_hash(M.opts)
 
   local path_sep = package.config:sub(1, 1)
   local cache_path = vim.fn.stdpath("cache") .. path_sep .. "charleston"
@@ -83,13 +89,13 @@ function M.load()
   end
 
   -- Recompile if hash mismatch or compiled file missing
-  if cached_hash ~= tostring(hash) or vim.fn.filereadable(compiled_path) == 0 then
+  if cached_hash ~= hash or vim.fn.filereadable(compiled_path) == 0 then
     require("charleston.lib.compiler").compile(M.opts)
 
     -- Save new hash
     local new_hash_file = io.open(hash_path, "w")
     if new_hash_file then
-      new_hash_file:write(tostring(hash))
+      new_hash_file:write(hash)
       new_hash_file:close()
     end
   end
@@ -165,15 +171,12 @@ vim.api.nvim_create_user_command("CharlestonCompile", function()
   local success, err = pcall(require("charleston.lib.compiler").compile, opts)
   if success then
     -- Update the cached hash after successful compilation
-    local hash = require("charleston.lib.hashing").hash({
-      version = M.version,
-      opts = M.opts,
-    })
+    local hash = cache_hash(opts)
     local path_sep = package.config:sub(1, 1)
     local hash_path = vim.fn.stdpath("cache") .. path_sep .. "charleston" .. path_sep .. "cached_hash"
     local hash_file = io.open(hash_path, "w")
     if hash_file then
-      hash_file:write(tostring(hash))
+      hash_file:write(hash)
       hash_file:close()
     end
 
